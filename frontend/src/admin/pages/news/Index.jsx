@@ -1,174 +1,271 @@
-import React, { useState, useEffect } from "react";
-import axios from "axios";
-import AdminLayout from "../../layouts/AdminLayout";
+
+import React, { useState, useEffect, useCallback } from "react";
+import AdminLayout from "../../layouts/AdminLayout"; // PATH DIPERBAIKI
+import api from "../../../services/apiService";
 import NewsFormModal from "./components/NewsFormModal";
 import DeleteModal from "./components/DeleteModal";
+import { toast, Toaster } from "react-hot-toast";
+
+// Komponen untuk menampilkan status dengan badge berwarna
+const StatusBadge = ({ status }) => {
+  const statusMap = {
+    published: {
+      class: "bg-green-100 text-green-800",
+      text: "Published",
+      icon: "ri-check-line",
+    },
+    pending: {
+      class: "bg-yellow-100 text-yellow-800",
+      text: "Pending",
+      icon: "ri-time-line",
+    },
+    draft: {
+      class: "bg-gray-100 text-gray-800",
+      text: "Draft",
+      icon: "ri-draft-line",
+    },
+    rejected: {
+      class: "bg-red-100 text-red-800",
+      text: "Rejected",
+      icon: "ri-close-line",
+    },
+  };
+
+  const currentStatus = statusMap[status] || statusMap.draft;
+
+  return (
+    <div
+      className={`badge badge-sm gap-1 pl-1 pr-2 ${currentStatus.class} border-none`}
+    >
+      <i className={currentStatus.icon}></i>
+      {currentStatus.text}
+    </div>
+  );
+};
 
 const NewsIndex = () => {
   const [news, setNews] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [filters, setFilters] = useState({ search: "", status: "" });
+  const [pagination, setPagination] = useState({
+    currentPage: 1,
+    totalPages: 1,
+  });
 
-  // Modals
+  // State untuk Modal
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
 
-  const fetchNews = async () => {
+  // Mengambil data berita dari backend dengan filter dan paginasi
+  const fetchNews = useCallback(async () => {
     setLoading(true);
     try {
-      // Menggunakan endpoint /admin/news yang baru kita buat (mengembalikan semua data termasuk draft)
-      const res = await axios.get(
-        `http://127.0.0.1:8000/api/admin/news?page=${currentPage}`,
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("adminToken")}`,
-          },
-        }
-      );
-      // Sesuaikan dengan struktur response adminIndex di controller
+      const params = {
+        page: pagination.currentPage,
+        search: filters.search,
+        status: filters.status,
+      };
+      // Menggunakan 'api.get' dari apiService, token ditangani otomatis
+      const res = await api.get("/admin/news", { params });
+
       setNews(res.data.data.list);
-      setTotalPages(res.data.data.meta.last_page);
+      setPagination({
+        currentPage: res.data.data.meta.current_page,
+        totalPages: res.data.data.meta.last_page,
+      });
     } catch (error) {
-      console.error("Error fetching news:", error);
+      console.error("Gagal mengambil data berita:", error);
+      toast.error("Gagal mengambil data berita.");
     } finally {
       setLoading(false);
     }
-  };
+  }, [pagination.currentPage, filters]);
 
   useEffect(() => {
     fetchNews();
-  }, [currentPage]);
+  }, [fetchNews]);
 
-  // Handlers
+  // Handlers untuk filter
+  const handleFilterChange = (e) => {
+    const { name, value } = e.target;
+    setFilters((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handlePageChange = (newPage) => {
+    setPagination((prev) => ({ ...prev, currentPage: newPage }));
+  };
+  
+  // Handlers untuk aksi CRUD
   const handleAdd = () => {
     setSelectedItem(null);
     setIsFormOpen(true);
   };
+  
   const handleEdit = (item) => {
     setSelectedItem(item);
     setIsFormOpen(true);
   };
+  
   const handleDelete = (item) => {
     setSelectedItem(item);
     setIsDeleteOpen(true);
   };
 
+  // Handlers untuk Approve & Reject
+  const handleApprove = async (item) => {
+    if (!confirm(`Apakah Anda yakin ingin menyetujui dan mempublikasikan "${item.title}"?`)) return;
+
+    const toastId = toast.loading("Menyetujui artikel...");
+    try {
+      // Endpoint untuk approve, token otomatis ditambahkan
+      await api.post(`/admin/news/${item.id_or_slug}/approve`);
+      toast.success("Artikel berhasil dipublikasikan.", { id: toastId });
+      fetchNews(); // Refresh data
+    } catch (error) {
+      console.error("Gagal menyetujui artikel:", error);
+      toast.error("Gagal menyetujui artikel.", { id: toastId });
+    }
+  };
+
+  const handleReject = async (item) => {
+    const reason = prompt(`Masukkan alasan penolakan untuk artikel "${item.title}":`);
+    if (!reason) {
+      toast.error("Alasan penolakan harus diisi.");
+      return;
+    }
+
+    const toastId = toast.loading("Menolak artikel...");
+    try {
+      // Endpoint untuk reject, token otomatis ditambahkan
+      await api.post(`/admin/news/${item.id_or_slug}/reject`, { reason });
+      toast.success("Artikel berhasil ditolak.", { id: toastId });
+      fetchNews(); // Refresh data
+    } catch (error) {
+      console.error("Gagal menolak artikel:", error);
+      toast.error("Gagal menolak artikel.", { id: toastId });
+    }
+  };
+
   return (
     <AdminLayout>
+      <Toaster position="top-right" reverseOrder={false} />
+
       <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800">Berita & Artikel</h1>
+          <h1 className="text-2xl font-bold text-gray-800">Kelola Berita</h1>
           <p className="text-gray-500 text-sm">
-            Kelola berita, blog, dan artikel perusahaan.
+            Review, setujui, dan kelola semua artikel dari penulis.
           </p>
         </div>
         <button
           onClick={handleAdd}
           className="btn btn-primary text-white shadow-lg shadow-blue-500/30"
         >
-          <i className="ri-add-line mr-2 text-lg"></i> Tulis Berita Baru
+          <i className="ri-add-line mr-2 text-lg"></i> Tulis Berita
         </button>
+      </div>
+      
+      {/* Area Filter dan Pencarian */}
+      <div className="mb-4 flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+        <div className="flex gap-4">
+          <input
+            type="text"
+            name="search"
+            placeholder="Cari judul berita..."
+            value={filters.search}
+            onChange={handleFilterChange}
+            className="input input-bordered input-sm w-64"
+          />
+          <select
+            name="status"
+            value={filters.status}
+            onChange={handleFilterChange}
+            className="select select-bordered select-sm"
+          >
+            <option value="">Semua Status</option>
+            <option value="pending">Pending</option>
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </div>
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
         {loading ? (
           <div className="p-12 text-center">
             <span className="loading loading-spinner loading-lg text-blue-600"></span>
-            <p className="mt-2 text-gray-400">Memuat berita...</p>
           </div>
         ) : news.length === 0 ? (
-          <div className="p-16 text-center flex flex-col items-center">
-            <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mb-4 text-gray-400">
-              <i className="ri-article-line text-4xl"></i>
-            </div>
-            <h3 className="text-lg font-bold text-gray-700">
-              Belum ada berita
-            </h3>
-            <p className="text-gray-500 mb-6">
-              Mulai tulis berita pertama Anda sekarang.
-            </p>
-            <button
-              onClick={handleAdd}
-              className="btn btn-outline btn-primary btn-sm"
-            >
-              Tulis Berita
-            </button>
+          <div className="p-16 text-center text-gray-400">
+            <i className="ri-article-line text-6xl mb-4"></i>
+            <h3 className="text-lg font-bold text-gray-700">Data Tidak Ditemukan</h3>
+            <p className="text-sm">Tidak ada berita yang cocok dengan filter Anda.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="table w-full align-middle">
               <thead className="bg-gray-50 text-gray-600 uppercase text-xs font-bold tracking-wider">
                 <tr>
-                  <th className="w-24">Cover</th>
-                  <th>Judul & Info</th>
-                  <th className="text-center">Status</th>
-                  <th className="text-center">Aksi</th>
+                  <th className="p-4 w-24">Cover</th>
+                  <th className="p-4">Judul & Penulis</th>
+                  <th className="p-4 text-center">Status</th>
+                  <th className="p-4 text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {news.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="hover:bg-gray-50 transition-colors"
-                  >
-                    <td>
-                      <div className="w-20 h-14 rounded-lg overflow-hidden border border-gray-200 bg-gray-100 relative">
-                        {item.cover_url ? (
-                          <img
-                            src={item.cover_url}
-                            alt="Cover"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-gray-300">
-                            <i className="ri-image-line text-2xl"></i>
-                          </div>
-                        )}
-                      </div>
+                  <tr key={item.id} className="hover:bg-gray-50">
+                    <td className="p-3">
+                      <img
+                        src={item.cover_url || '/assets/img/news.png'}
+                        alt="Cover"
+                        className="w-20 h-14 rounded-md object-cover border border-gray-200"
+                      />
                     </td>
-                    <td>
+                    <td className="p-3">
                       <div className="font-bold text-gray-800 text-base mb-1 line-clamp-1">
                         {item.title}
                       </div>
-                      <div className="flex items-center gap-3 text-xs text-gray-500">
-                        <span className="flex items-center gap-1 bg-gray-100 px-2 py-0.5 rounded">
-                          <i className="ri-user-line"></i>{" "}
-                          {item.author || "Admin"}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <i className="ri-calendar-line"></i>{" "}
-                          {new Date(item.updated_at).toLocaleDateString(
-                            "id-ID"
-                          )}
-                        </span>
+                      <div className="text-xs text-gray-500">
+                        oleh <span className="font-semibold">{item.author?.name || "N/A"}</span>
                       </div>
                     </td>
-                    <td className="text-center">
-                      {item.is_published ? (
-                        <div className="badge badge-success badge-sm text-white gap-1 pl-1 pr-2">
-                          <i className="ri-check-line"></i> Published
-                        </div>
-                      ) : (
-                        <div className="badge badge-warning badge-sm text-white gap-1 pl-1 pr-2">
-                          <i className="ri-draft-line"></i> Draft
-                        </div>
-                      )}
+                    <td className="p-3 text-center">
+                      <StatusBadge status={item.status} />
                     </td>
-                    <td>
-                      <div className="flex justify-center gap-2">
+                    <td className="p-3">
+                      <div className="flex justify-center gap-1">
+                        {item.status === 'pending' && (
+                          <>
+                            <button
+                              onClick={() => handleApprove(item)}
+                              className="btn btn-xs btn-ghost text-green-600"
+                              data-tip="Setujui"
+                            >
+                              <i className="ri-check-line text-lg"></i>
+                            </button>
+                            <button
+                               onClick={() => handleReject(item)}
+                               className="btn btn-xs btn-ghost text-orange-600"
+                               data-tip="Tolak"
+                            >
+                               <i className="ri-close-line text-lg"></i>
+                            </button>
+                          </>
+                        )}
                         <button
                           onClick={() => handleEdit(item)}
-                          className="btn btn-sm btn-square btn-ghost text-blue-600 hover:bg-blue-50 tooltip"
-                          data-tip="Edit Berita"
+                          className="btn btn-xs btn-ghost text-blue-600"
+                          data-tip="Edit"
                         >
                           <i className="ri-pencil-line text-lg"></i>
                         </button>
                         <button
                           onClick={() => handleDelete(item)}
-                          className="btn btn-sm btn-square btn-ghost text-red-600 hover:bg-red-50 tooltip"
-                          data-tip="Hapus Berita"
+                          className="btn btn-xs btn-ghost text-red-600"
+                          data-tip="Hapus"
                         >
                           <i className="ri-delete-bin-line text-lg"></i>
                         </button>
@@ -182,23 +279,23 @@ const NewsIndex = () => {
         )}
 
         {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="p-4 flex justify-center border-t border-gray-100 bg-gray-50/50">
-            <div className="join shadow-sm bg-white">
+        {pagination.totalPages > 1 && (
+          <div className="p-4 flex justify-center border-t border-gray-100">
+            <div className="join shadow-sm">
               <button
                 className="join-item btn btn-sm"
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage((c) => c - 1)}
+                disabled={pagination.currentPage === 1}
+                onClick={() => handlePageChange(pagination.currentPage - 1)}
               >
                 «
               </button>
-              <button className="join-item btn btn-sm bg-white pointer-events-none border-t border-b">
-                Halaman {currentPage} dari {totalPages}
+              <button className="join-item btn btn-sm pointer-events-none">
+                Halaman {pagination.currentPage} dari {pagination.totalPages}
               </button>
               <button
                 className="join-item btn btn-sm"
-                disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage((c) => c + 1)}
+                disabled={pagination.currentPage === pagination.totalPages}
+                onClick={() => handlePageChange(pagination.currentPage + 1)}
               >
                 »
               </button>
@@ -207,19 +304,22 @@ const NewsIndex = () => {
         )}
       </div>
 
-      {/* Modals */}
-      <NewsFormModal
-        isOpen={isFormOpen}
-        onClose={() => setIsFormOpen(false)}
-        onSuccess={fetchNews}
-        dataToEdit={selectedItem}
-      />
-      <DeleteModal
-        isOpen={isDeleteOpen}
-        onClose={() => setIsDeleteOpen(false)}
-        onSuccess={fetchNews}
-        dataToDelete={selectedItem}
-      />
+      {isFormOpen && (
+          <NewsFormModal
+            isOpen={isFormOpen}
+            onClose={() => setIsFormOpen(false)}
+            onSuccess={fetchNews}
+            dataToEdit={selectedItem}
+          />
+      )}
+      {isDeleteOpen && (
+          <DeleteModal
+            isOpen={isDeleteOpen}
+            onClose={() => setIsDeleteOpen(false)}
+            onSuccess={fetchNews}
+            dataToDelete={selectedItem}
+          />
+      )}
     </AdminLayout>
   );
 };

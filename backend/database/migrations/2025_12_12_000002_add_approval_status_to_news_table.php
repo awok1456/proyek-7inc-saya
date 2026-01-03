@@ -12,27 +12,31 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('news', function (Blueprint $table) {
-            // Tambah status approval jika belum ada
+            // Penjelasan: Mengubah ENUM untuk status agar lebih sesuai dengan alur kerja.
+            // 'published' secara jelas menandakan bahwa artikel sudah tayang untuk publik.
             if (!Schema::hasColumn('news', 'status')) {
-                $table->enum('status', ['draft', 'pending', 'approved', 'rejected'])->default('draft')->after('is_published');
+                $table->enum('status', ['draft', 'pending', 'published', 'rejected'])->default('draft')->after('is_published');
+            } else {
+                // Ubah definisi kolom jika sudah ada untuk memastikan nilai ENUM diperbarui
+                $table->enum('status', ['draft', 'pending', 'published', 'rejected'])->default('draft')->change();
             }
-            
-            // Siapa yang approve
+
+            // Siapa yang menyetujui
             if (!Schema::hasColumn('news', 'approved_by')) {
                 $table->unsignedBigInteger('approved_by')->nullable()->after('status');
             }
             
-            // Alasan rejection
+            // Alasan penolakan
             if (!Schema::hasColumn('news', 'rejection_reason')) {
                 $table->text('rejection_reason')->nullable()->after('approved_by');
             }
             
-            // Timestamp approval
+            // Timestamp persetujuan
             if (!Schema::hasColumn('news', 'approved_at')) {
                 $table->timestamp('approved_at')->nullable()->after('rejection_reason');
             }
             
-            // Foreign key
+            // Timestamp penolakan
             if (!Schema::hasColumn('news', 'rejected_at')) {
                 $table->timestamp('rejected_at')->nullable()->after('approved_at');
             }

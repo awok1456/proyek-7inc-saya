@@ -1,15 +1,11 @@
 import React, { useState } from "react";
 import axios from "axios";
 import { useNavigate, Link } from "react-router-dom";
-import { useAdminAuth } from "../contexts/useAuth";
-import { useWriterAuth } from "../contexts/useAuth";
+// Penjelasan: Mengimpor hook `useAdminAuth` dan `useWriterAuth` dari file `useAuth.js`.
+// Hook ini menyediakan fungsi `login` yang menangani penyimpanan data pengguna dan token ke localStorage
+// dengan benar di bawah kunci yang sesuai (`adminData` atau `writerData`).
+import { useAdminAuth, useWriterAuth } from "../contexts/useAuth";
 
-/**
- * UNIFIED LOGIN PAGE
- * Single entry point for BOTH admin and writer
- * Auto-detects role from backend response
- * Completely isolated state management
- */
 const UnifiedLogin = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,92 +23,53 @@ const UnifiedLogin = () => {
     setSuccess("");
 
     try {
-      // ============================================================
-      // STEP 1: TRY ADMIN LOGIN FIRST
-      // ============================================================
-      console.log("🔐 [UnifiedLogin] Attempting admin login...");
-      try {
-        const adminRes = await axios.post(
-          "http://127.0.0.1:8000/api/admin/login",
-          { email, password },
-          { timeout: 5000 }
-        );
+      // Penjelasan: Menggunakan endpoint login terpadu `/api/login`.
+      // Backend akan menentukan peran pengguna dan mengembalikannya dalam respons.
+      console.log("🔐 [UnifiedLogin] Attempting unified login...");
+      const response = await axios.post(
+        "http://127.0.0.1:8000/api/login",
+        { email, password },
+        { timeout: 8000 } // Menambah timeout untuk permintaan jaringan
+      );
 
-        if (adminRes.data.status && adminRes.data.admin) {
-          const admin = adminRes.data.admin;
-          const token = adminRes.data.token;
+      // Penjelasan: Jika login berhasil, backend akan mengembalikan data pengguna,
+      // token, dan peran (role).
+      if (response.data.status) {
+        const { user, token, role } = response.data;
+        console.log(`✅ [UnifiedLogin] Login SUCCESS: Role detected -> ${role}`);
 
-          console.log("✅ [UnifiedLogin] Admin login SUCCESS:", {
-            role: admin.role,
-            email: admin.email,
-          });
-
-          // Save to localStorage & context immediately
-          loginAdmin(token, admin);
-
-          // Verify save
-          const saved = localStorage.getItem("adminData");
-          console.log("💾 [UnifiedLogin] Admin data saved to localStorage:", !!saved);
-
+        // Penjelasan: Berdasarkan peran yang diterima, panggil fungsi login yang
+        // sesuai (loginAdmin atau loginWriter) dan arahkan ke portal yang benar.
+        // Ini menghilangkan kebutuhan untuk mencoba login secara berurutan.
+        if (role === 'admin') {
+          loginAdmin(token, user);
           setSuccess("Login admin berhasil! Mengarahkan...");
-
-          // Redirect to admin portal
-          setTimeout(() => {
-            navigate("/admin-portal", { replace: true });
-          }, 600);
-          return;
-        }
-      } catch (adminErr) {
-        console.log("ℹ️ [UnifiedLogin] Admin login failed:", adminErr.message);
-      }
-
-      // ============================================================
-      // STEP 2: TRY WRITER LOGIN
-      // ============================================================
-      console.log("🔐 [UnifiedLogin] Attempting writer login...");
-      try {
-        const writerRes = await axios.post(
-          "http://127.0.0.1:8000/api/writer/login",
-          { email, password },
-          { timeout: 5000 }
-        );
-
-        if (writerRes.data.status && writerRes.data.writer) {
-          const writer = writerRes.data.writer;
-          const token = writerRes.data.token;
-
-          console.log("✅ [UnifiedLogin] Writer login SUCCESS:", {
-            role: writer.role,
-            email: writer.email,
-          });
-
-          // Save to localStorage & context immediately
-          loginWriter(token, writer);
-
-          // Verify save
-          const saved = localStorage.getItem("writerData");
-          console.log("💾 [UnifiedLogin] Writer data saved to localStorage:", !!saved);
-
+          setTimeout(() => navigate("/admin-portal", { replace: true }), 600);
+        } else if (role === 'writer') {
+          loginWriter(token, user);
           setSuccess("Login penulis berhasil! Mengarahkan...");
-
-          // Redirect to writer portal
-          setTimeout(() => {
-            navigate("/writer-portal", { replace: true });
-          }, 600);
-          return;
+          setTimeout(() => navigate("/writer-portal", { replace: true }), 600);
+        } else {
+          // Penjelasan: Tangani kasus di mana peran tidak dikenali.
+          // Ini adalah fallback untuk keamanan jika backend mengembalikan peran yang tidak valid.
+          console.error(`❌ [UnifiedLogin] Unknown role received: ${role}`);
+          setError("Peran pengguna tidak dikenali. Hubungi administrator.");
         }
-      } catch (writerErr) {
-        console.log("ℹ️ [UnifiedLogin] Writer login failed:", writerErr.message);
+      } else {
+        // Menangani kasus di mana 'status' adalah false dari backend
+        setError(response.data.message || "Kredensial tidak valid.");
       }
-
-      // ============================================================
-      // STEP 3: BOTH FAILED - SHOW ERROR
-      // ============================================================
-      setError("Email atau password salah. Cek kembali kredensial Anda.");
-      console.log("❌ [UnifiedLogin] Both admin and writer login failed");
     } catch (err) {
-      console.error("❌ [UnifiedLogin] Unexpected error:", err);
-      setError("Terjadi kesalahan saat login. Coba lagi nanti.");
+      console.error("❌ [UnifiedLogin] Login request failed:", err);
+      if (err.response) {
+        // Penjelasan: Menampilkan pesan error yang lebih spesifik dari backend jika tersedia.
+        // Ini membantu dalam debugging dan memberikan feedback yang lebih baik kepada pengguna.
+        setError(err.response.data.message || "Email atau password salah.");
+      } else if (err.request) {
+        setError("Tidak dapat terhubung ke server. Periksa koneksi internet Anda.");
+      } else {
+        setError("Terjadi kesalahan yang tidak terduga. Coba lagi nanti.");
+      }
     } finally {
       setLoading(false);
     }
@@ -140,7 +97,6 @@ const UnifiedLogin = () => {
         )}
 
         <form className="space-y-4" onSubmit={handleLogin}>
-          {/* Email */}
           <div>
             <label className="input validator mb-1 bg-[#0F172A] border-gray-700">
               <svg
@@ -170,7 +126,6 @@ const UnifiedLogin = () => {
             </label>
           </div>
 
-          {/* Password */}
           <div>
             <label className="input validator mb-1 bg-[#0F172A] border-gray-700">
               <svg
@@ -201,7 +156,6 @@ const UnifiedLogin = () => {
             </label>
           </div>
 
-          {/* Login Button */}
           <button
             type="submit"
             disabled={loading}
@@ -210,7 +164,7 @@ const UnifiedLogin = () => {
             {loading ? (
               <span className="flex items-center justify-center">
                 <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></span>
-                Loading...
+                Memproses...
               </span>
             ) : (
               "Masuk"
@@ -219,7 +173,7 @@ const UnifiedLogin = () => {
         </form>
 
         <p className="text-center text-gray-400 text-xs mt-6">
-          Status: <span className="text-yellow-400">Automatic role detection</span>
+          Status: <span className="text-yellow-400">Deteksi peran otomatis</span>
         </p>
 
         <p className="text-center text-gray-400 text-sm mt-4">

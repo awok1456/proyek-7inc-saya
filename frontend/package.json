@@ -25,6 +25,7 @@
     "react": "^19.1.0",
     "react-apexcharts": "^1.8.0",
     "react-dom": "^19.1.0",
+    "react-hot-toast": "^2.6.0",
     "react-router-dom": "^7.9.6",
     "remixicon": "^4.6.0",
     "tailwindcss": "^4.1.11"
@@ -39,6 +40,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^16.3.0",
+    "terser": "^5.44.1",
     "vite": "^7.0.4"
   }
 }

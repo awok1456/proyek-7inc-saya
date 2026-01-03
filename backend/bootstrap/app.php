@@ -13,12 +13,17 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Tambahkan middleware Sanctum untuk API
+        // Penjelasan: Mendaftarkan 'role' sebagai alias untuk RoleMiddleware.
+        // Ini memungkinkan penggunaan middleware 'role:writer' atau 'role:admin' dalam
+        // file rute untuk melindungi endpoint berdasarkan peran pengguna.
+        $middleware->alias([
+            'role' => \App\Http\Middleware\RoleMiddleware::class,
+        ]);
+
         $middleware->api([
             EnsureFrontendRequestsAreStateful::class,
         ]);
 
-        // CORS Configuration - Allow frontend to communicate
         $middleware->statefulApi();
     })
     ->withExceptions(function (Exceptions $exceptions): void {

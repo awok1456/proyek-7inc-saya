@@ -1,14 +1,15 @@
+
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import "./index.css";
 
-// ============ ISOLATED AUTH PROVIDERS ============
+// --- AUTH PROVIDERS ---
 import { PublicAuthProvider } from "./contexts/PublicAuthContext";
 import { AdminAuthProvider } from "./contexts/AdminAuthContext";
 import { WriterAuthProvider } from "./contexts/WriterAuthContext";
 
-// ============ PUBLIC PAGES ============
+// --- PUBLIC PAGES ---
 import App from "./App.jsx";
 import TentangKamiFull from "./pages/TentangKamiFull.jsx";
 import BisnisKamiFull from "./pages/BisnisKamiFull.jsx";
@@ -21,15 +22,16 @@ import Berita from "./pages/Berita.jsx";
 import IsiBerita from "./pages/IsiBerita.jsx";
 import SyaratLoker from "./pages/SyaratLoker.jsx";
 
-// ============ UNIFIED LOGIN ============
+// --- UNIFIED LOGIN/REGISTER ---
 import UnifiedLogin from "./masuk/UnifiedLogin.jsx";
 import UnifiedRegister from "./masuk/UnifiedRegister.jsx";
 
-// ============ ADMIN ROUTES ============
+// --- ADMIN ROUTES ---
 import AdminApp from "./admin/AdminApp.jsx";
 import ProtectedAdminRoute from "./components/ProtectedAdminRoute.jsx";
 import AdminDashboard from "./admin/pages/AdminDashboard.jsx";
-import BeritaAdmin from "./admin/pages/BeritaAdmin.jsx";
+// Mengganti BeritaAdmin lama dengan yang baru kita buat
+import AdminNewsIndex from "./admin/pages/news/Index.jsx"; 
 import KategoriAdmin from "./admin/pages/KategoriAdmin.jsx";
 import LowonganKerjaAdmin from "./admin/pages/LowonganKerjaAdmin.jsx";
 import InternshipAdmin from "./admin/pages/InternshipAdmin.jsx";
@@ -40,16 +42,17 @@ import BisnisKamiAdmin from "./admin/pages/BisnisKamiAdmin.jsx";
 import KontakAdmin from "./admin/pages/KontakAdmin.jsx";
 import ProfilAdmin from "./admin/pages/ProfilAdmin.jsx";
 
-// ============ WRITER ROUTES ============
+// --- WRITER ROUTES ---
 import WriterApp from "./writer/WriterApp.jsx";
 import ProtectedWriterRoute from "./components/ProtectedWriterRoute.jsx";
 import WriterDashboard from "./writer/pages/WriterDashboard";
-import WriterBerita from "./writer/pages/WriterBerita";
-import WriterKategori from "./writer/pages/WriterKategori";
+// Mengimpor komponen berita dan form untuk writer
+import WriterNewsIndex from "./writer/pages/news/WriterNewsIndex.jsx"; 
+import WriterNewsForm from "./writer/pages/news/WriterNewsForm.jsx";
 import WriterMedia from "./writer/pages/WriterMedia";
 import WriterProfil from "./writer/pages/WriterProfil";
 
-// ============ PLUGINS ============
+// --- PLUGINS ---
 import "remixicon/fonts/remixicon.css";
 import "animate.css";
 import AOS from "aos";
@@ -57,26 +60,14 @@ import "aos/dist/aos.css";
 
 AOS.init();
 
-// ============ ENTRY POINT ============
 createRoot(document.getElementById("root")).render(
   <StrictMode>
-    {/* 
-      COMPLETE ISOLATION ARCHITECTURE
-      Each role has its own provider + isolated state
-      NO shared context between roles
-    */}
     <PublicAuthProvider>
       <AdminAuthProvider>
         <WriterAuthProvider>
           <BrowserRouter>
             <Routes>
-              {/* ===================================
-                  1. PUBLIC ROUTES - COMPLETELY ISOLATED
-                  Routes: /, /tentang-kami, /berita, etc
-                  Fallback: / (PUBLIC HOME)
-                  
-                  ⚠️ DO NOT MODIFY PUBLIC ROUTES
-              =================================== */}
+              {/* --- 1. PUBLIC ROUTES --- */}
               <Route path="/" element={<App />} />
               <Route path="/tentang-kami" element={<TentangKamiFull />} />
               <Route path="/bisnis-kami" element={<BisnisKamiFull />} />
@@ -89,33 +80,18 @@ createRoot(document.getElementById("root")).render(
               <Route path="/isi-berita/:id" element={<IsiBerita />} />
               <Route path="/syarat-loker" element={<SyaratLoker />} />
 
-              {/* ===================================
-                  2. UNIFIED LOGIN & REGISTER PAGES
-                  Single entry point for both admin & writer
-                  Auto-detects role from backend response
-                  Routes: /login, /register
-              =================================== */}
+              {/* --- 2. UNIFIED LOGIN & REGISTER --- */}
               <Route path="/login" element={<UnifiedLogin />} />
               <Route path="/register" element={<UnifiedRegister />} />
 
-              {/* ===================================
-                  3. ADMIN PORTAL - COMPLETELY ISOLATED
-                  Routes: /admin-portal/*, /admin
-                  Fallback: /login (shared unified login)
-                  
-                  State: AdminAuthContext (adminToken, adminData)
-                  Isolation: NO access to writer state
-              =================================== */}
+              {/* --- 3. ADMIN PORTAL --- */}
               <Route 
                 path="/admin-portal" 
-                element={
-                  <ProtectedAdminRoute>
-                    <AdminApp />
-                  </ProtectedAdminRoute>
-                }
+                element={<ProtectedAdminRoute><AdminApp /></ProtectedAdminRoute>}
               >
                 <Route index element={<AdminDashboard />} />
-                <Route path="berita" element={<BeritaAdmin />} />
+                {/* Rute "Kelola Berita" baru untuk admin */}
+                <Route path="news" element={<AdminNewsIndex />} /> 
                 <Route path="kategori" element={<KategoriAdmin />} />
                 <Route path="lowongan-kerja" element={<LowonganKerjaAdmin />} />
                 <Route path="internship" element={<InternshipAdmin />} />
@@ -125,41 +101,29 @@ createRoot(document.getElementById("root")).render(
                 <Route path="bisnis-kami" element={<BisnisKamiAdmin />} />
                 <Route path="kontak" element={<KontakAdmin />} />
                 <Route path="profil" element={<ProfilAdmin />} />
+                 {/* Fallback untuk rute admin lama */}
+                <Route path="berita" element={<Navigate to="/admin-portal/news" replace />} />
               </Route>
-
-              {/* Backward compatibility alias */}
               <Route path="/admin" element={<Navigate to="/admin-portal" replace />} />
 
-              {/* ===================================
-                  4. WRITER PORTAL - COMPLETELY ISOLATED
-                  Routes: /writer-portal/*, /writer
-                  Fallback: /login (shared unified login)
-                  
-                  State: WriterAuthContext (writerToken, writerData)
-                  Isolation: NO access to admin state
-              =================================== */}
+              {/* --- 4. WRITER PORTAL --- */}
               <Route 
                 path="/writer-portal" 
-                element={
-                  <ProtectedWriterRoute>
-                    <WriterApp />
-                  </ProtectedWriterRoute>
-                }
+                element={<ProtectedWriterRoute><WriterApp /></ProtectedWriterRoute>}
               >
                 <Route index element={<WriterDashboard />} />
-                <Route path="berita" element={<WriterBerita />} />
-                <Route path="kategori" element={<WriterKategori />} />
+                {/* Rute baru untuk manajemen berita oleh writer */}
+                <Route path="news" element={<WriterNewsIndex />} />
+                <Route path="news/create" element={<WriterNewsForm />} />
+                <Route path="news/edit/:id" element={<WriterNewsForm />} />
                 <Route path="media" element={<WriterMedia />} />
                 <Route path="profil" element={<WriterProfil />} />
+                 {/* Fallback untuk rute writer lama */}
+                <Route path="berita" element={<Navigate to="/writer-portal/news" replace />} />
               </Route>
-
-              {/* Backward compatibility alias */}
               <Route path="/writer" element={<Navigate to="/writer-portal" replace />} />
 
-              {/* ===================================
-                  5. GLOBAL FALLBACK - PUBLIC ONLY
-                  Any unknown path -> PUBLIC HOME
-              =================================== */}
+              {/* --- 5. GLOBAL FALLBACK --- */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </BrowserRouter>
